@@ -100,6 +100,9 @@ type Live = 1 | 2
 /** Where the 1 and 2 buttons are: on Windows, "strip" is below the song. */
 type ChannelButtons = "tray" | "strip" | "hidden"
 
+// Windows: how long a new song waits for its cover before it shows without.
+const COVER_WAIT_MS = 300
+
 export class NTSApplication {
 	mixtapes: MixtapeMenu = { list: [], selected: null, playing: false }
 	// What is playing (1, 2, "mixtape", "show" or null) and what's on live.
@@ -592,6 +595,9 @@ export class NTSApplication {
 		)
 	}
 
+	/** The latest look for a cover, whether still going or done. */
+	coverSearch: Promise<unknown> | null = null
+
 	/**
 	 * Looks up the cover of the song shown outside the window, and shows the
 	 * song again once it's there.
@@ -607,10 +613,13 @@ export class NTSApplication {
 		}
 		this.coverSong = song
 		this.cover = null
+		this.coverSearch = null
 		if (!track) {
 			return
 		}
-		const cover = await findCover(track)
+		const search = findCover(track)
+		this.coverSearch = search
+		const cover = await search
 		if (cover && song === this.coverSong) {
 			this.cover = cover
 			this.updateSongTray(this.currentSong)
@@ -1004,6 +1013,16 @@ export class NTSApplication {
 		)
 		if (drawing !== this.songDrawing) {
 			return
+		}
+		// Covers are mostly found in a moment: wait that long, so that the song
+		// and its cover come in together rather than one after the other.
+		if (!this.cover && this.coverSearch) {
+			const wait = new Promise((resolve) => setTimeout(resolve, COVER_WAIT_MS))
+			await Promise.race([this.coverSearch, wait])
+			// With the cover there, the song is drawn anew.
+			if (drawing !== this.songDrawing) {
+				return
+			}
 		}
 		const { width, height } = nativeImage.createFromDataURL(url).getSize()
 		await this.songStrip?.showSong(

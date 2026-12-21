@@ -60,21 +60,34 @@ const ROW_GAP = 4
 const WATCH_MS = 100
 const SHIFT_MS = 160
 
+// How long the box takes to fit a new song and fade to it. The window keeps its
+// size meanwhile: resizing it moves what's in it before that is drawn again,
+// which shows as a jolt. So the window is as large as the strip can get, and
+// see-through, and the box changes inside it.
+const CHANGE_MS = 180
+// Until the window is cut down to the new box: a little later, to be sure.
+const CUT_MS = CHANGE_MS + 120
+
 const page = `<!doctype html>
 <meta charset="utf-8">
 <style>
-	html, body { margin: 0; height: 100%; overflow: hidden; background: black; }
-	body { display: flex; flex-direction: column; align-items: flex-end; cursor: pointer; user-select: none; }
+	html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+	body { display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; cursor: pointer; user-select: none; }
 	body.left { align-items: flex-start; }
 	[hidden] { display: none !important; }
 	img { display: block; pointer-events: none; }
-	#song { flex: none; display: flex; align-items: center; justify-content: center; }
-	#row { flex: none; display: flex; width: ${ROW.width}px; height: ${ROW.height}px; margin-top: auto; }
+	#song { flex: none; position: relative; overflow: hidden; background: black; transition: width ${CHANGE_MS}ms ease-out, opacity ${CHANGE_MS}ms ease-out; }
+	#song.gone { opacity: 0; pointer-events: none; }
+	/* A song, on the side that stays put. A new one fades in over the last. */
+	.face { position: absolute; top: 0; right: 0; height: 100%; display: flex; align-items: center; background: black; }
+	.left .face { right: auto; left: 0; }
+	#row { flex: none; display: flex; width: ${ROW.width}px; height: ${ROW.height}px; background: black; }
+	#song:not([hidden]) + #row { margin-top: ${ROW_GAP}px; }
 	#row div { flex: 1; display: flex; align-items: center; justify-content: center; }
-	#cover { flex: none; align-self: stretch; aspect-ratio: 1; object-fit: cover; }
-	#cover.stale { opacity: 0.4; }
-	#text { margin: auto; }
-	#song:hover, #row div:hover { background: #262626; }
+	.cover { flex: none; align-self: stretch; aspect-ratio: 1; object-fit: cover; }
+	.cover.stale { opacity: 0.4; }
+	.text { margin: auto; }
+	#song:hover .face, #row div:hover { background: #262626; }
 	#row img { width: 22px; height: 22px; }
 	/* The logo and the idle 1 and 2 are drawn in black. */
 	#row div:not(.playing, .disc) img, #row .playing.colorless img { filter: invert(1); }
@@ -83,7 +96,7 @@ const page = `<!doctype html>
 	#row .disc img { width: 14px; height: 14px; }
 	#row div:not(.disc) span img { width: 24px; height: auto; }
 </style>
-<div id="song"><img id="cover" alt="" hidden><img id="text" alt=""></div>
+<div id="song" class="gone" hidden></div>
 <div id="row">
 	<div data-button="1"><img alt="1"></div>
 	<div data-button="2"><img alt="2"></div>
@@ -92,24 +105,65 @@ const page = `<!doctype html>
 <script>
 	const song = document.getElementById("song")
 	const row = document.getElementById("row")
+	// The song shown, or on its way: a later one takes its place.
+	let shown = null
+	let turn = 0
+	const showSong = async (next) => {
+		const key = next && JSON.stringify(next)
+		if (key === shown) return
+		shown = key
+		const mine = ++turn
+		if (!next) {
+			song.classList.add("gone")
+			setTimeout(() => {
+				if (mine !== turn) return
+				song.hidden = true
+				song.replaceChildren()
+			}, ${CHANGE_MS})
+			return
+		}
+		const { url, width, height, title, box, cover, stale } = next
+		const face = document.createElement("div")
+		face.className = "face"
+		face.style.width = box.width + "px"
+		const add = (name, src) => {
+			const image = document.createElement("img")
+			image.className = name
+			image.alt = ""
+			image.src = src
+			face.append(image)
+			return image
+		}
+		if (cover) add("cover", cover).classList.toggle("stale", stale)
+		const text = add("text", url)
+		text.style.width = width + "px"
+		text.style.height = height + "px"
+		// Only once it can be drawn, so that it never shows half there.
+		await Promise.all([...face.children].map((image) => image.decode().catch(() => {})))
+		if (mine !== turn) return
+		song.title = title
+		song.style.height = box.height + "px"
+		if (song.hidden) {
+			// Nothing to change from: just fade in.
+			song.style.transition = "none"
+			song.style.width = box.width + "px"
+			song.replaceChildren(face)
+			song.hidden = false
+			song.offsetWidth
+			song.style.transition = ""
+		} else {
+			song.append(face)
+			const fade = face.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ${CHANGE_MS}, easing: "ease-out" })
+			fade.onfinish = () => {
+				while (face.previousSibling) face.previousSibling.remove()
+			}
+			song.style.width = box.width + "px"
+		}
+		song.classList.remove("gone")
+	}
 	electron.addListener("strip-state", (_evt, state) => {
 		document.body.className = state.align
-		song.hidden = !state.song
-		if (state.song) {
-			const { url, width, height, title, box, cover, stale } = state.song
-			const sleeve = document.getElementById("cover")
-			sleeve.hidden = !cover
-			sleeve.classList.toggle("stale", stale)
-			if (cover && sleeve.src !== cover) sleeve.src = cover
-			const image = document.getElementById("text")
-			image.src = url
-			image.style.width = width + "px"
-			image.style.height = height + "px"
-			image.alt = song.title = title
-			// On its own it fills the window, whatever size Windows made that.
-			song.style.width = state.buttons ? box.width + "px" : "100%"
-			song.style.height = state.buttons ? box.height + "px" : "100%"
-		}
+		showSong(state.song)
 		row.hidden = !state.buttons
 		for (const button of state.buttons ? row.children : []) {
 			const { image, color, playing, title, colorless, disc } = state.buttons[button.dataset.button]
@@ -188,11 +242,18 @@ export class SongStrip {
 	window: BrowserWindow
 	ready: Promise<void>
 	place: StripPlace | null
+	/** The song and the buttons together, without the room around them. */
 	size = { width: 1, height: 1 }
+	/** Where that is on the screen, and the see-through window around it. */
+	bounds: Rectangle = { x: 0, y: 0, width: 1, height: 1 }
+	canvas: Rectangle | null = null
 	song: Song | null = null
 	buttons: StripButtons | null = null
 	/** The shape the window was last cut to. */
 	shape = ""
+	/** The boxes the strip is changing from, until it's done. */
+	leaving: Rectangle[] = []
+	cutting: ReturnType<typeof setTimeout> | null = null
 	/** Where in the strip it was pressed, while it's dragged. */
 	grip = { x: 0, y: 0 }
 	dragging = false
@@ -224,7 +285,9 @@ export class SongStrip {
 			alwaysOnTop: true,
 			// Clicking it leaves the focus, and so the player's window, alone.
 			focusable: false,
-			backgroundColor: "#000000",
+			transparent: true,
+			backgroundColor: "#00000000",
+			hasShadow: false,
 			webPreferences: {
 				nodeIntegration: false,
 				contextIsolation: true,
@@ -247,7 +310,7 @@ export class SongStrip {
 			this.dragging = false
 			this.stopShift()
 			const at = screen.getCursorScreenPoint()
-			const { x, y } = this.window.getBounds()
+			const { x, y } = this.bounds
 			this.grip = { x: at.x - x, y: at.y - y }
 		})
 		on("strip-drag", () => {
@@ -257,8 +320,8 @@ export class SongStrip {
 		})
 		on("strip-drop", () => {
 			this.dragging = false
-			const { x, y, width, height } = this.window.getBounds()
-			const { bounds } = screen.getDisplayMatching(this.window.getBounds())
+			const { x, y, width, height } = this.bounds
+			const { bounds } = screen.getDisplayMatching(this.bounds)
 			const isRight = x + width / 2 > bounds.x + bounds.width / 2
 			this.place = {
 				edge: isRight ? "right" : "left",
@@ -274,7 +337,7 @@ export class SongStrip {
 	}
 
 	getBounds(): Rectangle {
-		return this.window.getBounds()
+		return this.bounds
 	}
 
 	isVisible(): boolean {
@@ -322,6 +385,8 @@ export class SongStrip {
 			align: this.place?.edge ?? "right",
 		})
 		const was = this.size.height
+		// What's there now stays in view while the strip changes.
+		const boxes = this.boxes()
 		this.size = {
 			width: Math.max(song?.box.width ?? 0, buttons ? ROW.width : 0),
 			height:
@@ -332,6 +397,7 @@ export class SongStrip {
 		if (!this.dragging) {
 			this.settle()
 		}
+		this.keep(boxes)
 		if (!this.window.isVisible()) {
 			this.window.showInactive()
 		}
@@ -340,21 +406,54 @@ export class SongStrip {
 		}
 	}
 
+	/** Where the song and the buttons are in the window. */
+	boxes(): Rectangle[] {
+		const { canvas, size, bounds } = this
+		if (!canvas) {
+			return []
+		}
+		const left = this.place?.edge === "left"
+		const box = (of: { width: number; height: number }, y: number) => ({
+			x: bounds.x - canvas.x + (left ? 0 : size.width - of.width),
+			y: bounds.y - canvas.y + y,
+			width: of.width,
+			height: of.height,
+		})
+		const boxes: Rectangle[] = []
+		if (this.song) {
+			boxes.push(box(this.song.box, 0))
+		}
+		if (this.buttons) {
+			boxes.push(box(ROW, size.height - ROW.height))
+		}
+		return boxes
+	}
+
+	/** Leaves room for these boxes too, until the strip has changed. */
+	keep(boxes: Rectangle[]) {
+		if (JSON.stringify(boxes) === JSON.stringify(this.boxes())) {
+			return
+		}
+		this.leaving.push(...boxes)
+		this.cut()
+		clearTimeout(this.cutting ?? undefined)
+		this.cutting = setTimeout(() => {
+			this.leaving = []
+			if (!this.window.isDestroyed()) {
+				this.cut()
+			}
+		}, CUT_MS)
+	}
+
 	/**
 	 * Cuts the window to the song and the buttons, so that clicks beside and
 	 * between them go to whatever is behind.
 	 */
 	cut() {
-		const { song, buttons, size } = this
-		const left = this.place?.edge === "left"
-		const at = (width: number) => (left ? 0 : size.width - width)
-		const shape =
-			song && buttons
-				? [
-						{ x: at(song.box.width), y: 0, ...song.box },
-						{ x: at(ROW.width), y: size.height - ROW.height, ...ROW },
-					]
-				: []
+		const shape = [...this.boxes(), ...this.leaving]
+		if (shape.length === 0) {
+			return
+		}
 		const key = JSON.stringify(shape)
 		if (key !== this.shape) {
 			this.shape = key
@@ -387,7 +486,7 @@ export class SongStrip {
 		}
 		this.raised = raised
 		this.stopShift()
-		const from = this.window.getBounds().y
+		const from = this.bounds.y
 		const to = this.corner(raised).y
 		const start = Date.now()
 		let last = from
@@ -415,6 +514,7 @@ export class SongStrip {
 
 	destroy() {
 		clearInterval(this.watch)
+		clearTimeout(this.cutting ?? undefined)
 		this.stopShift()
 		if (!this.window.isDestroyed()) {
 			this.window.destroy()
@@ -442,7 +542,7 @@ export class SongStrip {
 		}
 		// Already on its way: only the width can have changed.
 		if (this.shift) {
-			this.setPosition(this.corner(this.raised).x, this.window.getBounds().y)
+			this.setPosition(this.corner(this.raised).x, this.bounds.y)
 			return
 		}
 		this.raised = this.taskbarShows()
@@ -479,12 +579,27 @@ export class SongStrip {
 	setPosition(x: number, y: number) {
 		const { width, height } = this.size
 		const at = { x: Math.round(x), y: Math.round(y), width, height }
-		const { bounds } = screen.getDisplayMatching(at)
-		this.window.setBounds({
+		const { bounds, workArea } = screen.getDisplayMatching(at)
+		this.bounds = {
 			...at,
 			x: Math.max(bounds.x, Math.min(bounds.x + bounds.width - width, at.x)),
 			y: Math.max(bounds.y, Math.min(bounds.y + bounds.height - height, at.y)),
-		})
+		}
+		// Room for the longest song, from the corner that stays put.
+		const room = {
+			width: Math.max(width, Math.round(workArea.width * 0.7)),
+			height: Math.max(height, this.buttons ? ROW.height * 2 + ROW_GAP : ROW.height),
+		}
+		const left = this.place?.edge === "left"
+		const canvas = {
+			x: left ? this.bounds.x : this.bounds.x + width - room.width,
+			y: this.bounds.y + height - room.height,
+			...room,
+		}
+		if (JSON.stringify(canvas) !== JSON.stringify(this.canvas)) {
+			this.canvas = canvas
+			this.window.setBounds(canvas)
+		}
 		this.cut()
 	}
 }
