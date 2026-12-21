@@ -1,6 +1,6 @@
 {
 	"name": "nts-sidekick",
-	"version": "0.5.3",
+	"version": "0.5.4",
 	"description": "NTS Radio in your menu bar or taskbar",
 	"type": "module",
 	"main": "index.cjs",

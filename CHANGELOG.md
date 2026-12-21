@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [0.5.4]
+
+## Fixed
+
+- On Windows, the box with the song changes smoothly when you switch channels: it glides
+  to its new size and fades to the new song, instead of jumping. The cover comes in
+  together with the song when it's found quickly
+
 # [0.5.3]
 
 ## Fixed
