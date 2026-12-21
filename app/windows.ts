@@ -135,6 +135,17 @@ export function placeWindow(
 	size: { width: number; height: number },
 	strip: Place | null,
 ) {
+	// With the size as well: on a scaled display, only moving a window makes
+	// it grow a little every time.
+	window.setBounds(windowPlace(anchor, size, strip))
+}
+
+/** Where placeWindow puts the window. */
+export function windowPlace(
+	anchor: Place,
+	size: { width: number; height: number },
+	strip: Place | null,
+): Rectangle {
 	const at = anchor.getBounds()
 	const known = at.width > 0 && at.height > 0
 	const centre = {
@@ -171,9 +182,7 @@ export function placeWindow(
 			y = above >= bounds.y ? above : song.y + song.height + GAP
 		}
 	}
-	// With the size as well: on a scaled display, only moving a window makes
-	// it grow a little every time.
-	window.setBounds({ x, y, ...size })
+	return { x, y, ...size }
 }
 
 /** Between the window and the song strip. */

@@ -44,6 +44,8 @@ type Handlers = {
 	onMoved: (place: StripPlace) => void
 	/** The strip moved up or down by itself, along with the taskbar. */
 	onShift: (dy: number) => void
+	/** The song came or went, so the strip got taller or shorter. */
+	onResize: () => void
 }
 
 // Windows makes no window lower than 39 pixels, so fill that out evenly.
@@ -52,8 +54,6 @@ const PADDING = { x: 8, y: 6 }
 // The row of buttons, and the space between it and the song.
 const ROW = { width: 120, height: 40 }
 const ROW_GAP = 4
-// The least to keep free for a song that may still come, over the buttons.
-const SONG_ROOM = 44
 
 // How often to look whether a taskbar that hides itself is showing, and how
 // long the strip takes to make room for it.
@@ -191,8 +191,6 @@ export class SongStrip {
 	size = { width: 1, height: 1 }
 	song: Song | null = null
 	buttons: StripButtons | null = null
-	/** Whether a song can show up over the buttons: keep room for it. */
-	expectsSong = true
 	/** The shape the window was last cut to. */
 	shape = ""
 	/** Where in the strip it was pressed, while it's dragged. */
@@ -200,6 +198,7 @@ export class SongStrip {
 	dragging = false
 	tray: Tray
 	onShift: (dy: number) => void
+	onResize: () => void
 	/** Whether the strip sits above the taskbar, or in the corner without it. */
 	raised = true
 	watch: ReturnType<typeof setInterval>
@@ -209,6 +208,7 @@ export class SongStrip {
 		this.tray = tray
 		this.place = place
 		this.onShift = handlers.onShift
+		this.onResize = handlers.onResize
 		this.raised = this.taskbarShows()
 		this.watch = setInterval(() => this.followTaskbar(), WATCH_MS)
 		this.window = new BrowserWindow({
@@ -321,6 +321,7 @@ export class SongStrip {
 			buttons,
 			align: this.place?.edge ?? "right",
 		})
+		const was = this.size.height
 		this.size = {
 			width: Math.max(song?.box.width ?? 0, buttons ? ROW.width : 0),
 			height:
@@ -333,6 +334,9 @@ export class SongStrip {
 		}
 		if (!this.window.isVisible()) {
 			this.window.showInactive()
+		}
+		if (this.size.height !== was) {
+			this.onResize()
 		}
 	}
 
@@ -464,19 +468,11 @@ export class SongStrip {
 	}
 
 	/**
-	 * What to keep the player's window clear of: room for the taskbar too,
-	 * unless it opens by the strip itself and so moves along with it, and for
-	 * a song to come up over the buttons.
+	 * What to keep the player's window clear of. It sits right above, and
+	 * moves along when the strip does: see onShift and onResize.
 	 */
-	reserved(anchored: boolean): Rectangle {
-		const at = this.place || anchored ? this.getBounds() : this.corner(true)
-		const room = ROW.height + ROW_GAP + SONG_ROOM
-		if (!this.buttons || !this.expectsSong || at.height >= room) {
-			return at
-		}
-		const { bounds } = screen.getDisplayMatching(at)
-		const y = Math.max(bounds.y, at.y + at.height - room)
-		return { ...at, y, height: room }
+	reserved(): Rectangle {
+		return this.getBounds()
 	}
 
 	/** Moves the strip, keeping all of it on the screen. */

@@ -9,6 +9,7 @@ import {
 	type MenuItemConstructorOptions,
 	type NativeImage,
 	Notification,
+	type Rectangle,
 	type Tray,
 	app,
 	clipboard,
@@ -48,11 +49,11 @@ import {
 	forgetTaskbarInk,
 	isWindows,
 	menuText,
-	placeWindow,
 	pointerOver,
 	shortcutURL,
 	taskbarInk,
 	trayIcon,
+	windowPlace,
 } from "./windows"
 
 import channelOnePlaying from "../logos/channel-1-playing.png"
@@ -764,16 +765,20 @@ export class NTSApplication {
 				},
 				onMoved: (place) => void this.setSongStripPlace(place),
 				onShift: (dy) => {
-					// The window was opened next to the strip: keep it there.
-					if (this.isOpen() && this.anchor === strip) {
+					// The window is next to the strip: keep it there.
+					if (
+						this.isOpen() &&
+						(this.anchor === strip || this.overStrip(strip, dy))
+					) {
+						this.stopSlide()
 						const at = this.window.getBounds()
 						this.window.setBounds({ ...at, ...WINDOW_SIZE, y: at.y + dy })
 					}
 				},
+				onResize: () => this.followStrip(),
 			})
 			this.songStrip = strip
 		}
-		this.songStrip.expectsSong = this.menuBarSong
 		void this.songStrip.setButtons(hasButtons ? this.stripButtons() : null)
 		if (!hasSong) {
 			void this.songStrip.hideSong()
@@ -900,6 +905,60 @@ export class NTSApplication {
 		}
 		this.mixtapeDisc = false
 		this.updateIcon()
+	}
+
+	/** Windows: where the window goes when opened from here, clear of the strip. */
+	windowPlace(tray: Tray | SongStrip): Rectangle {
+		const strip = this.songStrip
+		const song = strip && {
+			getBounds: () => strip.reserved(),
+		}
+		return windowPlace(song && tray === strip ? song : tray, WINDOW_SIZE, song)
+	}
+
+	/**
+	 * Whether the open window sat above the strip, rather than elsewhere,
+	 * before the strip moved by this much.
+	 */
+	overStrip(strip: SongStrip, moved = 0): boolean {
+		const w = this.window.getBounds()
+		const s = strip.getBounds()
+		const top = s.y - moved
+		return w.x < s.x + s.width && w.x + w.width > s.x && w.y + w.height <= top
+	}
+
+	slide: ReturnType<typeof setInterval> | null = null
+
+	stopSlide() {
+		if (this.slide) {
+			clearInterval(this.slide)
+			this.slide = null
+		}
+	}
+
+	/**
+	 * A song came over the buttons, or went: the open window moves up to make
+	 * room, or back down to close the gap.
+	 */
+	followStrip() {
+		if (!this.isOpen() || !this.anchor) {
+			return
+		}
+		this.stopSlide()
+		const from = this.window.getBounds()
+		const to = this.windowPlace(this.anchor).y
+		if (to === from.y) {
+			return
+		}
+		const start = Date.now()
+		this.slide = setInterval(() => {
+			const t = Math.min(1, (Date.now() - start) / 160)
+			const y = Math.round(from.y + (to - from.y) * (1 - (1 - t) ** 3))
+			this.window.setBounds({ ...from, ...WINDOW_SIZE, y })
+			if (t === 1) {
+				this.stopSlide()
+			}
+		}, 10)
 	}
 
 	async setSongStripPlace(place: StripPlace | null) {
@@ -1181,16 +1240,8 @@ export class NTSApplication {
 		this.window.webContents.send("open")
 
 		if (isWindows) {
-			const strip = this.songStrip
-			const song = strip && {
-				getBounds: () => strip.reserved(tray === strip),
-			}
-			placeWindow(
-				this.window,
-				song && tray === strip ? song : tray,
-				WINDOW_SIZE,
-				song,
-			)
+			this.stopSlide()
+			this.window.setBounds(this.windowPlace(tray))
 		} else {
 			const trayPos = tray.getBounds()
 			const windowPos = this.window.getBounds()
