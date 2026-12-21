@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [0.5.3]
+
+## Fixed
+
+- On Windows, with `1` and `2` below the song, the player sits right above them, with no
+  gap left for a song that isn't there. When a song comes or goes, the player moves up or
+  down with it
+
 # [0.5.2]
 
 ## Added
