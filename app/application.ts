@@ -204,6 +204,10 @@ export class NTSApplication {
 		ipcMain.on("search-track", (_evt: IpcMainEvent, search: TrackSearch) =>
 			this.searchTrack(search),
 		)
+		// A right-click on a song in a tracklist.
+		ipcMain.on("track-menu", (_evt: IpcMainEvent, song: Song) =>
+			makeSongMenu(this, song).popup({ window: this.window }),
+		)
 		ipcMain.handle("cover", (_evt, song: Song) => findCover(song))
 		ipcMain.on(
 			"live-names",
@@ -2178,7 +2182,6 @@ function songLookItems(application: NTSApplication): MenuItemConstructorOptions[
 	]
 }
 
-/** The song's own right-click menu: the song, and how it shows. */
 /** A mixtape's stream path, as NTS keys its track feed: "/mixtape34". */
 function mixtapePathname(stream: string): string {
 	try {
@@ -2193,8 +2196,14 @@ function songText(track: { artist: string; title: string }): string {
 	return track.artist ? `${track.artist} – ${track.title}` : track.title
 }
 
-function makeSongMenu(application: NTSApplication): Menu {
-	const track = application.playingTrack()
+/**
+ * A song's right-click menu: the song, and how the playing one shows. For the
+ * playing song, or another one from a tracklist.
+ */
+function makeSongMenu(
+	application: NTSApplication,
+	track: Song | null = application.playingTrack(),
+): Menu {
 	return Menu.buildFromTemplate([
 		{
 			label: menuText(
@@ -2202,7 +2211,7 @@ function makeSongMenu(application: NTSApplication): Menu {
 			),
 			enabled: false,
 		},
-		...songItems(application),
+		...songItems(application, track),
 		{ type: "separator" },
 		...songLookItems(application),
 		{ type: "separator" },
@@ -2214,11 +2223,14 @@ function makeSongMenu(application: NTSApplication): Menu {
 	])
 }
 
-/** What can be done with the song playing now: find it, or copy it. */
-function songItems(application: NTSApplication): MenuItemConstructorOptions[] {
-	const track = application.playingTrack()
+/** What can be done with a song: find it, or copy it. */
+function songItems(
+	application: NTSApplication,
+	track: Song | null,
+): MenuItemConstructorOptions[] {
 	const search = (service: TrackSearch["service"]) =>
-		track && application.searchTrack({ service, ...track })
+		track &&
+		application.searchTrack({ service, artist: track.artist, title: track.title })
 	return [
 		...trackServices.map(({ id, name }) => ({
 			label: `Find on ${name}`,
@@ -2259,7 +2271,7 @@ function channelButtonItems(
 ): MenuItemConstructorOptions[] {
 	const places: [ChannelButtons, string][] = [
 		["tray", "In the Tray"],
-		["strip", "Below the Song"],
+		["strip", "Floating"],
 		["hidden", "Hidden"],
 	]
 	return [
@@ -2295,7 +2307,7 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 		? [
 				{
 					label: menuText(truncate(songText(track), 60)),
-					submenu: songItems(application),
+					submenu: songItems(application, track),
 				},
 			]
 		: []

@@ -47,9 +47,12 @@ export function Help(props: Props) {
 				Scroll down on a card, click the tab at the bottom of a show, or press T to
 				open the tracklist (and the controls for archive shows). Scroll back up or
 				press Esc to return. The buttons on a track search for it on Spotify, YouTube
-				or Bandcamp: right-click it to pick others.
+				or Bandcamp: right-click them to pick others.
 			</p>
-			<p>Click a track in the tracklist to copy the information to the clipboard.</p>
+			<p>
+				Click a track in the tracklist to copy the information to the clipboard, or
+				right-click it for more.
+			</p>
 		</div>
 	)
 }

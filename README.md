@@ -50,7 +50,7 @@ Turn on <code>Cover Art</code> in the NTS logo's menu to see the song's cover in
 <td width="50%" valign="top">
 <img src="./screens/feature-services.webp" width="100%" alt="Right-clicking a track and swapping YouTube for SoundCloud in a small grid of icons" /><br />
 <b>Your music services</b><br />
-Like a song? The buttons next to it look it up on your favorite services. Right-click a track to pick your own three.
+Like a song? The buttons next to it look it up on your favorite services. Right-click them to pick your own three, or right-click the song for all of them and its lyrics.
 </td>
 </tr></tbody>
 <tbody><tr>
@@ -60,9 +60,9 @@ Like a song? The buttons next to it look it up on your favorite services. Right-
 Drag a show's link from <a href="https://www.nts.live">nts.live</a> onto the player. Or copy it, right-click the NTS logo and pick <code>Play Copied Show Link</code>.
 </td>
 <td width="50%" valign="top">
-<img src="./screens/feature-buttons.webp" width="100%" alt="The 1 and 2 moving from the Windows taskbar to a row below the song, and back" /><br />
+<img src="./screens/feature-buttons.webp" width="100%" alt="The 1 and 2 moving from the Windows taskbar to a floating box, and back" /><br />
 <b>Buttons by the song</b> (on Windows)<br />
-<code>Channel Buttons &gt; Below the Song</code> moves <code>1</code> and <code>2</code> out of the taskbar.
+<code>Channel Buttons &gt; Floating</code> moves <code>1</code> and <code>2</code> out of the taskbar.
 </td>
 </tr></tbody>
 </table>

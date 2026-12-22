@@ -34,7 +34,7 @@ type TracklistProps = {
 
 export function Tracklist(props: TracklistProps) {
 	const { tracklist, onSeek, position, formatPosition, omitCurrent = false } = props
-	// The track right-clicked to pick the shortcuts: its buttons stay in view.
+	// The track whose buttons were right-clicked, to pick others: its buttons stay in view.
 	const [picking, setPicking] = useState<Track | null>(null)
 	const closeShortcuts = useCallback(() => setPicking(null), [])
 	if (tracklist.length === 0) {
@@ -100,6 +100,18 @@ function useCopy(track: Track) {
 	)
 }
 
+/** The song's menu, on a right-click. On its buttons, that picks those instead. */
+function useMenu(track: Track) {
+	const { artist, title } = track
+	return useCallback(
+		function (evt: MouseEvent) {
+			evt.preventDefault()
+			electron.send("track-menu", { artist, title })
+		},
+		[artist, title],
+	)
+}
+
 function NowPlaying(props: { track: Track; onShortcuts: () => void }) {
 	const { track, onShortcuts } = props
 	const { preferences } = usePreferences()
@@ -109,9 +121,10 @@ function NowPlaying(props: { track: Track; onShortcuts: () => void }) {
 		preferences.tracklistCover === true,
 	)
 	const handleClick = useCopy(track)
+	const handleMenu = useMenu(track)
 
 	return (
-		<div className={css.now} onContextMenu={() => onShortcuts()}>
+		<div className={css.now} onContextMenu={handleMenu}>
 			{cover && <img src={cover} className={css.cover} alt="" draggable={false} />}
 			<div className={css.nowText}>
 				<div className={css.label}>
@@ -122,7 +135,7 @@ function NowPlaying(props: { track: Track; onShortcuts: () => void }) {
 						<div className={css.nowArtist}>{track.artist}</div>
 						<div className={css.nowTitle}>{track.title}</div>
 					</button>
-					<ServiceButtons track={track} />
+					<ServiceButtons track={track} onShortcuts={onShortcuts} />
 				</div>
 			</div>
 		</div>
@@ -143,6 +156,7 @@ function TrackItem(props: TrackProps) {
 	const { track, active, formatPosition, onSeek, picking, onShortcuts } = props
 	const from = track.start
 	const handleClick = useCopy(track)
+	const handleMenu = useMenu(track)
 
 	const handleSeek = useCallback(
 		function (evt: MouseEvent<HTMLDivElement>) {
@@ -158,7 +172,7 @@ function TrackItem(props: TrackProps) {
 	return (
 		<li
 			onClick={handleClick}
-			onContextMenu={() => onShortcuts()}
+			onContextMenu={handleMenu}
 			className={classnames(
 				css.track,
 				active && css.active,
@@ -179,7 +193,11 @@ function TrackItem(props: TrackProps) {
 				<div className={css.title}>{track.title}</div>
 			</div>
 
-			<ServiceButtons track={track} className={css.rowServices} />
+			<ServiceButtons
+				track={track}
+				className={css.rowServices}
+				onShortcuts={onShortcuts}
+			/>
 		</li>
 	)
 }
@@ -187,10 +205,12 @@ function TrackItem(props: TrackProps) {
 type ServiceButtonsProps = {
 	track: Track
 	className?: string
+	/** A right-click on the buttons, to pick others. */
+	onShortcuts: () => void
 }
 
 function ServiceButtons(props: ServiceButtonsProps) {
-	const { track, className } = props
+	const { track, className, onShortcuts } = props
 	const { preferences } = usePreferences()
 
 	const search = useCallback(
@@ -208,7 +228,14 @@ function ServiceButtons(props: ServiceButtonsProps) {
 	)
 
 	return (
-		<div className={classnames(css.services, className)}>
+		<div
+			className={classnames(css.services, className)}
+			onContextMenu={function (evt) {
+				evt.preventDefault()
+				evt.stopPropagation()
+				onShortcuts()
+			}}
+		>
 			{shortcuts(preferences).map(({ id, name }) => (
 				<button
 					key={id}
