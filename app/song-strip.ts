@@ -295,6 +295,7 @@ export class SongStrip {
 				preload: path.resolve(__dirname, "preload.js"),
 			},
 		})
+		this.raise()
 		this.ready = this.window.loadURL(
 			`data:text/html;charset=utf-8,${encodeURIComponent(page)}`,
 		)
@@ -336,6 +337,15 @@ export class SongStrip {
 		})
 	}
 
+	/**
+	 * Puts the strip over all other windows. At its usual level Electron keeps
+	 * a window right behind the taskbar, and it's left under everything else
+	 * when Windows lowers that. Asking again brings it back from there.
+	 */
+	raise() {
+		this.window.setAlwaysOnTop(true, "pop-up-menu")
+	}
+
 	getBounds(): Rectangle {
 		return this.bounds
 	}
@@ -357,8 +367,12 @@ export class SongStrip {
 			width: Math.ceil(image.width) + PADDING.x * 2 + (cover ? height : 0),
 			height,
 		}
+		const changed = title !== this.song?.title
 		this.song = { url, ...image, title, cover, stale, box }
 		await this.arrange()
+		if (changed && !this.window.isDestroyed()) {
+			this.raise()
+		}
 	}
 
 	async hideSong() {
@@ -477,7 +491,7 @@ export class SongStrip {
 
 	/** Drops into the corner when the taskbar hides, and back up for it. */
 	followTaskbar() {
-		if (this.place || this.dragging || !this.isVisible()) {
+		if (this.dragging || !this.isVisible()) {
 			return
 		}
 		const raised = this.taskbarShows()
@@ -485,6 +499,10 @@ export class SongStrip {
 			return
 		}
 		this.raised = raised
+		this.raise()
+		if (this.place) {
+			return
+		}
 		this.stopShift()
 		const from = this.bounds.y
 		const to = this.corner(raised).y

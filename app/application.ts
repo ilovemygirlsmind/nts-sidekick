@@ -1625,7 +1625,8 @@ function makeWindow(): BrowserWindow {
 		},
 	})
 
-	window.setAlwaysOnTop(true, "floating")
+	// On Windows, "floating" can end up under other windows: see SongStrip.raise.
+	window.setAlwaysOnTop(true, isWindows ? "pop-up-menu" : "floating")
 	window.setVisibleOnAllWorkspaces(true)
 	window.fullScreenable = false
 
