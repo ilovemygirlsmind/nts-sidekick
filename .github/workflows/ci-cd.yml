@@ -46,7 +46,9 @@ jobs:
       matrix:
         include:
           - name: Mac
-            os: macos-latest
+            # Intel, as the Apple silicon ones are often all taken. The app is
+            # universal, so either can build it.
+            os: macos-15-intel
             run: make build app
             files: bundle/NTS-Sidekick-*.dmg
           - name: Windows
